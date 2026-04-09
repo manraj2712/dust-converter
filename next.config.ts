@@ -1,7 +1,14 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  images: {
+    remotePatterns: [
+      { hostname: "**.jup.ag" },
+      { hostname: "raw.githubusercontent.com" },
+      { hostname: "arweave.net" },
+      { hostname: "**.arweave.net" },
+    ],
+  },
 };
 
 export default nextConfig;
