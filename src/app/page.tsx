@@ -1,7 +1,201 @@
+"use client";
+
+import { useState, useEffect, useRef, useMemo } from "react";
+import { useWallet } from "@solana/wallet-adapter-react";
+import { useJupiterTokenList } from "@/hooks/useJupiterTokenList";
+import { useTokenAccounts } from "@/hooks/useTokenAccounts";
+import { useTokenPrices } from "@/hooks/useTokenPrices";
+import { JupiterToken } from "@/types";
+import WalletButton from "@/components/WalletButton";
+
 export default function Home() {
+  // ── State ──────────────────────────────────────────────────────────────────
+  const [selectedMints, setSelectedMints] = useState<Set<string>>(new Set());
+  const [outputMint, setOutputMint] = useState<string>("");
+  const [outputToken, setOutputToken] = useState<JupiterToken | null>(null);
+  const [dustThreshold, setDustThreshold] = useState<number>(1.0);
+  const [isSweeping, setIsSweeping] = useState<boolean>(false);
+
+  // Prevents auto-selection from running more than once
+  const autoSelectedRef = useRef(false);
+
+  // ── Wallet ─────────────────────────────────────────────────────────────────
+  const { publicKey } = useWallet();
+  const isConnected = !!publicKey;
+
+  // ── Hooks ──────────────────────────────────────────────────────────────────
+  const { tokenMap, loading: tokenListLoading } = useJupiterTokenList();
+  const { accounts, loading: accountsLoading, refetch } = useTokenAccounts(tokenMap);
+
+  // Only pass mints to the price hook once accounts are loaded
+  const mints = useMemo(() => accounts.map((a) => a.mint), [accounts]);
+  const { prices, loading: pricesLoading } = useTokenPrices(mints);
+
+  // ── Auto-select dust accounts (runs once after prices + accounts load) ─────
+  useEffect(() => {
+    if (autoSelectedRef.current) return;
+    if (accountsLoading || pricesLoading) return;
+    if (accounts.length === 0) return;
+
+    const dustMints = new Set<string>();
+    for (const account of accounts) {
+      const price = prices[account.mint];
+      if (price == null) continue;
+      const usdValue = account.balance * price;
+      if (usdValue < dustThreshold) {
+        dustMints.add(account.mint);
+      }
+    }
+
+    if (dustMints.size > 0) {
+      setSelectedMints(dustMints);
+      autoSelectedRef.current = true;
+    }
+  }, [accounts, accountsLoading, prices, pricesLoading, dustThreshold]);
+
+  // ── Handlers ───────────────────────────────────────────────────────────────
+  function onToggleMint(mint: string) {
+    setSelectedMints((prev) => {
+      const next = new Set(prev);
+      if (next.has(mint)) {
+        next.delete(mint);
+      } else {
+        next.add(mint);
+      }
+      return next;
+    });
+  }
+
+  function onSelectOutput(mint: string) {
+    setOutputMint(mint);
+    setOutputToken(tokenMap?.get(mint) ?? null);
+  }
+
+  function onDustThresholdChange(value: number) {
+    setDustThreshold(value);
+    // Reset auto-selection so it can re-run with the new threshold
+    autoSelectedRef.current = false;
+  }
+
+  function handleSweep() {
+    // Stub — full implementation in Step 14
+    console.log("sweep", selectedMints, outputMint);
+    setIsSweeping(false);
+  }
+
+  // ── Loading flag ───────────────────────────────────────────────────────────
+  const isLoading = tokenListLoading || accountsLoading;
+
+  // ── Render: disconnected ───────────────────────────────────────────────────
+  if (!isConnected) {
+    return (
+      <div className="min-h-screen bg-[#0f0f1a] flex flex-col">
+        {/* Navbar */}
+        <nav className="flex items-center justify-between px-6 py-4 border-b border-[#1e1e3a]">
+          <span className="text-slate-100 font-bold text-lg tracking-tight">
+            DustConverter
+          </span>
+          <WalletButton />
+        </nav>
+
+        {/* Centered connect prompt */}
+        <div className="flex flex-1 items-center justify-center">
+          <div className="bg-[#13131f] border border-[#1e1e3a] rounded-2xl p-10 flex flex-col items-center gap-5 shadow-xl">
+            <div className="text-4xl select-none">🧹</div>
+            <h2 className="text-slate-100 text-xl font-semibold">
+              Connect wallet to get started
+            </h2>
+            <p className="text-slate-400 text-sm text-center max-w-xs">
+              Connect your Solana wallet to view your dust tokens and sweep them
+              into a single token.
+            </p>
+            <WalletButton />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Render: connected + loading ────────────────────────────────────────────
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-[#0f0f1a] flex flex-col">
+        {/* Navbar */}
+        <nav className="flex items-center justify-between px-6 py-4 border-b border-[#1e1e3a]">
+          <span className="text-slate-100 font-bold text-lg tracking-tight">
+            DustConverter
+          </span>
+          <WalletButton />
+        </nav>
+
+        {/* Skeleton layout */}
+        <div className="flex flex-1 gap-4 p-6 overflow-hidden">
+          {/* Left panel skeleton — 5 rows */}
+          <div className="w-[55%] bg-[#13131f] border border-[#1e1e3a] rounded-2xl p-6 flex flex-col gap-4">
+            <div className="h-5 w-32 rounded-md bg-[#1e1e3a] animate-pulse" />
+            {[...Array(5)].map((_, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <div className="h-9 w-9 rounded-full bg-[#1e1e3a] animate-pulse shrink-0" />
+                <div className="flex flex-col gap-2 flex-1">
+                  <div className="h-3 w-24 rounded bg-[#1e1e3a] animate-pulse" />
+                  <div className="h-3 w-16 rounded bg-[#1e1e3a] animate-pulse" />
+                </div>
+                <div className="h-3 w-14 rounded bg-[#1e1e3a] animate-pulse" />
+              </div>
+            ))}
+          </div>
+
+          {/* Right panel skeleton — 2 blocks */}
+          <div className="w-[45%] flex flex-col gap-4">
+            <div className="bg-[#13131f] border border-[#1e1e3a] rounded-2xl p-6 flex flex-col gap-3">
+              <div className="h-4 w-28 rounded bg-[#1e1e3a] animate-pulse" />
+              <div className="h-10 w-full rounded-lg bg-[#1e1e3a] animate-pulse" />
+            </div>
+            <div className="bg-[#13131f] border border-[#1e1e3a] rounded-2xl p-6 flex flex-col gap-3">
+              <div className="h-4 w-24 rounded bg-[#1e1e3a] animate-pulse" />
+              <div className="h-20 w-full rounded-lg bg-[#1e1e3a] animate-pulse" />
+              <div className="h-10 w-full rounded-lg bg-[#1e1e3a] animate-pulse" />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Render: connected + loaded ─────────────────────────────────────────────
   return (
-    <main className="min-h-screen bg-background">
-      <p className="text-center pt-20 text-muted-foreground">Loading...</p>
-    </main>
+    <div className="min-h-screen bg-[#0f0f1a] flex flex-col">
+      {/* Navbar */}
+      <nav className="flex items-center justify-between px-6 py-4 border-b border-[#1e1e3a]">
+        <span className="text-slate-100 font-bold text-lg tracking-tight">
+          DustConverter
+        </span>
+        <WalletButton />
+      </nav>
+
+      {/* Split layout */}
+      <div className="flex flex-1 gap-4 p-6 overflow-hidden">
+        {/* Left panel — 55% */}
+        <div className="w-[55%] bg-[#13131f] border border-[#1e1e3a] rounded-2xl overflow-auto">
+          {/* TokenList goes here - Step 7 */}
+          {/* Props to pass: accounts, prices, selectedMints, onToggleMint, dustThreshold, onDustThresholdChange */}
+          <div className="p-6 text-slate-400 text-sm">
+            [TokenList — Step 7]
+          </div>
+        </div>
+
+        {/* Right panel — 45% */}
+        <div className="w-[45%] flex flex-col gap-4">
+          {/* OutputSelector + SwapSummary go here - Steps 8-9 */}
+          {/* Props to pass: tokenMap, outputMint, outputToken, onSelectOutput, accounts, prices, selectedMints, dustThreshold, isSweeping, handleSweep */}
+          <div className="bg-[#13131f] border border-[#1e1e3a] rounded-2xl p-6 text-slate-400 text-sm">
+            [OutputSelector — Step 8]
+          </div>
+          <div className="bg-[#13131f] border border-[#1e1e3a] rounded-2xl p-6 text-slate-400 text-sm">
+            [SwapSummary — Step 9]
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
