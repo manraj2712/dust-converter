@@ -3,10 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   images: {
     remotePatterns: [
-      { hostname: "**.jup.ag" },
-      { hostname: "raw.githubusercontent.com" },
-      { hostname: "arweave.net" },
-      { hostname: "**.arweave.net" },
+      { protocol: "https", hostname: "**.jup.ag" },
+      { protocol: "https", hostname: "raw.githubusercontent.com" },
+      { protocol: "https", hostname: "arweave.net" },
+      { protocol: "https", hostname: "**.arweave.net" },
     ],
   },
 };
