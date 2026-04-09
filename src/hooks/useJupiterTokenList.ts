@@ -1,3 +1,5 @@
+"use client";
+
 import { useState, useEffect } from "react";
 import { JupiterToken } from "@/types";
 
@@ -20,6 +22,10 @@ async function fetchTokenList(): Promise<Map<string, JupiterToken>> {
         }
         cachedTokenMap = map;
         return map;
+      })
+      .catch((err) => {
+        fetchPromise = null; // allow retry on next call
+        throw err;
       });
   }
   return fetchPromise;

@@ -7,6 +7,7 @@ import { useWallet } from "@solana/wallet-adapter-react";
 import { TokenAccount, JupiterToken } from "@/types";
 
 const RPC_ENDPOINT = "https://api.mainnet-beta.solana.com";
+const connection = new Connection(RPC_ENDPOINT, "confirmed");
 
 const TOKEN_PROGRAM_ID_STR = TOKEN_PROGRAM_ID.toBase58();
 const TOKEN_2022_PROGRAM_ID_STR = TOKEN_2022_PROGRAM_ID.toBase58();
@@ -53,8 +54,6 @@ export function useTokenAccounts(
     setLoading(true);
     setError(null);
 
-    const connection = new Connection(RPC_ENDPOINT);
-
     Promise.all([
       connection.getParsedTokenAccountsByOwner(publicKey, {
         programId: TOKEN_PROGRAM_ID,
@@ -80,8 +79,9 @@ export function useTokenAccounts(
         const parsed: TokenAccount[] = [];
 
         for (const { item, programIdStr } of allAccounts) {
-          const info = item.account.data.parsed.info as ParsedTokenAccountInfo;
-          const { mint, tokenAmount, state } = info;
+          const info = item.account.data.parsed?.info;
+          if (!info?.mint || !info?.tokenAmount) continue;
+          const { mint, tokenAmount, state } = info as ParsedTokenAccountInfo;
 
           // Only initialized accounts
           if (state !== "initialized") continue;
@@ -90,7 +90,7 @@ export function useTokenAccounts(
           const rawAmount = BigInt(tokenAmount.amount);
 
           // Skip zero-balance accounts
-          if (rawAmount === BigInt(0)) continue;
+          if (rawAmount === 0n) continue;
 
           // Only mints present in the Jupiter token list
           const tokenMeta = tokenMap.get(mint);
