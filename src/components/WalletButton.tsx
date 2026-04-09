@@ -8,7 +8,7 @@ function truncateAddress(address: string): string {
 }
 
 export default function WalletButton() {
-  const { publicKey, disconnect, connecting } = useWallet();
+  const { publicKey, disconnect, connecting, disconnecting } = useWallet();
   const { setVisible } = useWalletModal();
 
   if (connecting) {
@@ -30,10 +30,11 @@ export default function WalletButton() {
           {truncateAddress(publicKey.toBase58())}
         </div>
         <button
-          onClick={disconnect}
-          className="rounded-lg bg-zinc-800 px-3 py-2 text-sm font-medium text-zinc-400 hover:bg-zinc-700 hover:text-zinc-100 transition-colors"
+          onClick={() => { disconnect().catch(() => {}); }}
+          disabled={disconnecting}
+          className="rounded-lg bg-zinc-800 px-3 py-2 text-sm font-medium text-zinc-400 hover:bg-zinc-700 hover:text-zinc-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          Disconnect
+          {disconnecting ? "Disconnecting…" : "Disconnect"}
         </button>
       </div>
     );

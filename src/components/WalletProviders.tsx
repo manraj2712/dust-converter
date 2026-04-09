@@ -26,7 +26,7 @@ export default function WalletProviders({
   );
 
   return (
-    <WalletProvider wallets={wallets} autoConnect={false}>
+    <WalletProvider wallets={wallets} autoConnect={false} onError={(error) => console.error('[WalletProvider]', error)}>
       <WalletModalProvider>{children}</WalletModalProvider>
     </WalletProvider>
   );
