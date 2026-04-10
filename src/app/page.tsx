@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef, useMemo } from "react";
-import { useWallet } from "@solana/wallet-adapter-react";
+import { useWallet, useConnection } from "@solana/wallet-adapter-react";
+import { VersionedTransaction } from "@solana/web3.js";
 import { useJupiterTokenList } from "@/hooks/useJupiterTokenList";
 import { useTokenAccounts } from "@/hooks/useTokenAccounts";
 import { useTokenPrices } from "@/hooks/useTokenPrices";
@@ -10,6 +11,7 @@ import WalletButton from "@/components/WalletButton";
 import { TokenList } from "@/components/TokenList";
 import { OutputSelector } from "@/components/OutputSelector";
 import { SwapSummary } from "@/components/SwapSummary";
+import { toast } from "sonner";
 
 export default function Home() {
   // ── State ──────────────────────────────────────────────────────────────────
@@ -22,8 +24,9 @@ export default function Home() {
   // Prevents auto-selection from running more than once
   const autoSelectedRef = useRef(false);
 
-  // ── Wallet ─────────────────────────────────────────────────────────────────
-  const { publicKey } = useWallet();
+  // ── Wallet & Connection ────────────────────────────────────────────────────
+  const { publicKey, signTransaction } = useWallet();
+  const { connection } = useConnection();
   const isConnected = !!publicKey;
 
   // ── Hooks ──────────────────────────────────────────────────────────────────
@@ -80,10 +83,92 @@ export default function Home() {
     autoSelectedRef.current = false;
   }
 
-  function handleSweep() {
-    // Stub — full implementation in Step 14
-    console.log("sweep", selectedMints, outputMint);
-    setIsSweeping(false);
+  async function handleSweep() {
+    if (!publicKey || !signTransaction || !outputMint) return;
+
+    // Build swap array from selected accounts
+    const swaps = accounts
+      .filter((a) => selectedMints.has(a.mint))
+      .map((a) => ({
+        inputMint: a.mint,
+        rawAmount: a.rawAmount.toString(),
+        userTokenAccount: a.tokenAccount,
+        programId: a.programId,
+      }));
+
+    if (swaps.length === 0) return;
+
+    setIsSweeping(true);
+    const toastId = toast.loading(`Building transaction for ${swaps.length} token swap(s)...`);
+
+    try {
+      // 1. Ask server to build the combined transaction
+      const res = await fetch("/api/build-swap-tx", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          swaps,
+          outputMint,
+          userPublicKey: publicKey.toBase58(),
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error ?? `Server error ${res.status}`);
+      }
+
+      if (data.failedMints?.length > 0) {
+        toast.warning(`${data.failedMints.length} token(s) had no route and were skipped`, {
+          id: toastId,
+        });
+      }
+
+      // 2. Deserialize, sign, and send
+      const txBytes = Buffer.from(data.transaction, "base64");
+      const tx = VersionedTransaction.deserialize(txBytes);
+
+      toast.loading("Waiting for wallet signature...", { id: toastId });
+      const signed = await signTransaction(tx);
+
+      toast.loading("Sending transaction...", { id: toastId });
+      const signature = await connection.sendRawTransaction(signed.serialize(), {
+        skipPreflight: false,
+        maxRetries: 3,
+      });
+
+      toast.loading("Confirming transaction...", { id: toastId });
+      const confirmation = await connection.confirmTransaction(signature, "confirmed");
+
+      if (confirmation.value.err) {
+        throw new Error(`Transaction failed: ${JSON.stringify(confirmation.value.err)}`);
+      }
+
+      toast.success("Dust swept successfully!", {
+        id: toastId,
+        description: signature.slice(0, 8) + "...",
+        action: {
+          label: "View on Solscan",
+          onClick: () =>
+            window.open(`https://solscan.io/tx/${signature}`, "_blank"),
+        },
+      });
+
+      // 3. Clear selections and refresh balances
+      setSelectedMints(new Set());
+      autoSelectedRef.current = false;
+      refetch();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes("User rejected") || msg.includes("cancelled")) {
+        toast.error("Transaction cancelled", { id: toastId });
+      } else {
+        toast.error("Sweep failed", { id: toastId, description: msg });
+      }
+    } finally {
+      setIsSweeping(false);
+    }
   }
 
   // ── Loading flag ───────────────────────────────────────────────────────────
