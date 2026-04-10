@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { WalletProvider } from "@solana/wallet-adapter-react";
+import { ConnectionProvider, WalletProvider } from "@solana/wallet-adapter-react";
 import { WalletModalProvider } from "@solana/wallet-adapter-react-ui";
 import {
   PhantomWalletAdapter,
@@ -9,6 +9,8 @@ import {
   TorusWalletAdapter,
   LedgerWalletAdapter,
 } from "@solana/wallet-adapter-wallets";
+
+const RPC_ENDPOINT = "https://api.mainnet-beta.solana.com";
 
 export default function WalletProviders({
   children,
@@ -26,8 +28,10 @@ export default function WalletProviders({
   );
 
   return (
-    <WalletProvider wallets={wallets} autoConnect={false} onError={(error) => console.error('[WalletProvider]', error)}>
-      <WalletModalProvider>{children}</WalletModalProvider>
-    </WalletProvider>
+    <ConnectionProvider endpoint={RPC_ENDPOINT}>
+      <WalletProvider wallets={wallets} autoConnect={false} onError={(error) => console.error('[WalletProvider]', error)}>
+        <WalletModalProvider>{children}</WalletModalProvider>
+      </WalletProvider>
+    </ConnectionProvider>
   );
 }

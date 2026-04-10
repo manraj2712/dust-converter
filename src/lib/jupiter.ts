@@ -30,6 +30,8 @@ export async function getJupiterOrder(
       outputMint,
       amount,
       taker: userPublicKey,
+      referralAccount: "3X6ykbdCFxKjHYGRmPCLCoBLgr7T6G74FZ5Y7H33DHcw",
+      referralFee: 10, // in bps
     }),
   });
 
