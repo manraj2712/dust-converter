@@ -7,6 +7,9 @@ import { useTokenAccounts } from "@/hooks/useTokenAccounts";
 import { useTokenPrices } from "@/hooks/useTokenPrices";
 import { JupiterToken } from "@/types";
 import WalletButton from "@/components/WalletButton";
+import { TokenList } from "@/components/TokenList";
+import { OutputSelector } from "@/components/OutputSelector";
+import { SwapSummary } from "@/components/SwapSummary";
 
 export default function Home() {
   // ── State ──────────────────────────────────────────────────────────────────
@@ -176,23 +179,38 @@ export default function Home() {
       {/* Split layout */}
       <div className="flex flex-1 gap-4 p-6 overflow-hidden">
         {/* Left panel — 55% */}
-        <div className="w-[55%] bg-[#13131f] border border-[#1e1e3a] rounded-2xl overflow-auto">
-          {/* TokenList goes here - Step 7 */}
-          {/* Props to pass: accounts, prices, selectedMints, onToggleMint, dustThreshold, onDustThresholdChange */}
-          <div className="p-6 text-slate-400 text-sm">
-            [TokenList — Step 7]
-          </div>
+        <div className="w-[55%] bg-[#13131f] border border-[#1e1e3a] rounded-2xl overflow-hidden flex flex-col">
+          <TokenList
+            accounts={accounts}
+            prices={prices}
+            selectedMints={selectedMints}
+            onToggleMint={onToggleMint}
+            dustThreshold={dustThreshold}
+            onDustThresholdChange={onDustThresholdChange}
+            loading={accountsLoading}
+          />
         </div>
 
         {/* Right panel — 45% */}
         <div className="w-[45%] flex flex-col gap-4">
-          {/* OutputSelector + SwapSummary go here - Steps 8-9 */}
-          {/* Props to pass: tokenMap, outputMint, outputToken, onSelectOutput, accounts, prices, selectedMints, dustThreshold, isSweeping, handleSweep */}
-          <div className="bg-[#13131f] border border-[#1e1e3a] rounded-2xl p-6 text-slate-400 text-sm">
-            [OutputSelector — Step 8]
+          <div className="bg-[#13131f] border border-[#1e1e3a] rounded-2xl">
+            <OutputSelector
+              selectedToken={outputToken}
+              onSelectToken={(token) => {
+                setOutputToken(token);
+                setOutputMint(token.address);
+              }}
+            />
           </div>
-          <div className="bg-[#13131f] border border-[#1e1e3a] rounded-2xl p-6 text-slate-400 text-sm">
-            [SwapSummary — Step 9]
+          <div className="bg-[#13131f] border border-[#1e1e3a] rounded-2xl flex flex-col flex-1">
+            <SwapSummary
+              accounts={accounts}
+              selectedMints={selectedMints}
+              prices={prices}
+              outputToken={outputToken}
+              isSweeping={isSweeping}
+              onSweep={handleSweep}
+            />
           </div>
         </div>
       </div>
