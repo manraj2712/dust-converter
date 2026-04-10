@@ -6,16 +6,7 @@ import {
   VersionedTransaction,
   AddressLookupTableAccount,
 } from "@solana/web3.js";
-import {
-  getAssociatedTokenAddressSync,
-  createTransferInstruction,
-  createAssociatedTokenAccountInstruction,
-  TOKEN_PROGRAM_ID,
-  TOKEN_2022_PROGRAM_ID,
-} from "@solana/spl-token";
 import { getJupiterOrder } from "@/lib/jupiter";
-
-const FEE_BPS = 10; // 10 basis points = 0.1%
 
 export interface SwapInput {
   inputMint: string;
@@ -32,14 +23,13 @@ export interface BuildTxParams {
 }
 
 export interface BuildTxResult {
-  transaction: string;  // base64-encoded VersionedTransaction for client to sign
+  transaction: string;   // base64-encoded VersionedTransaction for client to sign
   failedMints: string[]; // mints for which Jupiter returned no route
 }
 
 interface SwapData {
   input: SwapInput;
   jupiterTx: VersionedTransaction;
-  actualAmount: string;
 }
 
 export async function buildCombinedTransaction(
@@ -48,12 +38,6 @@ export async function buildCombinedTransaction(
   const { swaps, outputMint, userPublicKey, connection } = params;
 
   const userPubkey = new PublicKey(userPublicKey);
-  const feeRecipientAddress = process.env.FEE_RECIPIENT_WALLET;
-  if (!feeRecipientAddress) {
-    throw new Error("FEE_RECIPIENT_WALLET env var is not set");
-  }
-  const feeRecipient = new PublicKey(feeRecipientAddress);
-
   const failedMints: string[] = [];
   const successfulSwaps: SwapData[] = [];
   const altAddresses = new Set<string>();
@@ -72,16 +56,11 @@ export async function buildCombinedTransaction(
       const txBytes = Buffer.from(result.transaction, "base64");
       const jupiterTx = VersionedTransaction.deserialize(txBytes);
 
-      // Collect ALT addresses used by this tx
       for (const alt of jupiterTx.message.addressTableLookups) {
         altAddresses.add(alt.accountKey.toBase58());
       }
 
-      successfulSwaps.push({
-        input: swap,
-        jupiterTx,
-        actualAmount: result.inputAmount,
-      });
+      successfulSwaps.push({ input: swap, jupiterTx });
     } catch (err) {
       console.warn(`[tx-builder] Skipping ${swap.inputMint}: ${err}`);
       failedMints.push(swap.inputMint);
@@ -112,65 +91,17 @@ export async function buildCombinedTransaction(
 
   const allAltAccounts = Array.from(altAccountMap.values());
 
-  // Step 3: Build combined instruction list
+  // Step 3: Decompile each Jupiter tx and combine all instructions
   const combinedInstructions: TransactionInstruction[] = [];
 
-  for (const { input, jupiterTx, actualAmount } of successfulSwaps) {
-    // Decompile Jupiter instructions
+  for (const { jupiterTx } of successfulSwaps) {
     const decompiled = TransactionMessage.decompile(jupiterTx.message, {
       addressLookupTableAccounts: allAltAccounts,
     });
-
-    // Build fee transfer instruction (SPL token transfer, 10 bps of input amount)
-    const feeAmount = BigInt(Math.floor(Number(actualAmount) * FEE_BPS / 10000));
-
-    if (feeAmount > 0n) {
-      const tokenProgramId =
-        input.programId === TOKEN_2022_PROGRAM_ID.toBase58()
-          ? TOKEN_2022_PROGRAM_ID
-          : TOKEN_PROGRAM_ID;
-
-      const inputMintPubkey = new PublicKey(input.inputMint);
-      const userTokenAccount = new PublicKey(input.userTokenAccount);
-      const feeRecipientAta = getAssociatedTokenAddressSync(
-        inputMintPubkey,
-        feeRecipient,
-        false,
-        tokenProgramId
-      );
-
-      // If fee recipient ATA doesn't exist, add creation instruction
-      const feeAtaInfo = await connection.getAccountInfo(feeRecipientAta);
-      if (!feeAtaInfo) {
-        combinedInstructions.push(
-          createAssociatedTokenAccountInstruction(
-            userPubkey,      // payer
-            feeRecipientAta, // ATA to create
-            feeRecipient,    // owner
-            inputMintPubkey, // mint
-            tokenProgramId
-          )
-        );
-      }
-
-      // Fee transfer: user token account → fee recipient ATA
-      combinedInstructions.push(
-        createTransferInstruction(
-          userTokenAccount,
-          feeRecipientAta,
-          userPubkey,
-          feeAmount,
-          [],
-          tokenProgramId
-        )
-      );
-    }
-
-    // Append Jupiter swap instructions after fee
     combinedInstructions.push(...decompiled.instructions);
   }
 
-  // Step 4: Get recent blockhash and compile combined VersionedTransaction
+  // Step 4: Compile into a single VersionedTransaction
   const { blockhash } = await connection.getLatestBlockhash("confirmed");
 
   const message = new TransactionMessage({

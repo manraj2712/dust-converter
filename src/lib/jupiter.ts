@@ -4,13 +4,13 @@ const JUPITER_SEARCH_API = "https://datapi.jup.ag/v1/assets/search";
 export interface JupiterOrderParams {
   inputMint: string;
   outputMint: string;
-  amount: string;        // raw amount as string (no decimals applied)
+  amount: string; // raw amount as string (no decimals applied)
   userPublicKey: string;
   autoSlippage?: boolean; // default true
 }
 
 export interface JupiterOrderResult {
-  transaction: string;   // base64-encoded serialized VersionedTransaction
+  transaction: string; // base64-encoded serialized VersionedTransaction
   inputMint: string;
   outputMint: string;
   inputAmount: string;
@@ -20,8 +20,7 @@ export interface JupiterOrderResult {
 export async function getJupiterOrder(
   params: JupiterOrderParams
 ): Promise<JupiterOrderResult> {
-  const { inputMint, outputMint, amount, userPublicKey, autoSlippage = true } =
-    params;
+  const { inputMint, outputMint, amount, userPublicKey } = params;
 
   const response = await fetch(JUPITER_ORDER_API, {
     method: "POST",
@@ -30,8 +29,7 @@ export async function getJupiterOrder(
       inputMint,
       outputMint,
       amount,
-      userPublicKey,
-      autoSlippage,
+      taker: userPublicKey,
     }),
   });
 
@@ -75,7 +73,9 @@ export interface TokenSearchResult {
   logoURI?: string;
 }
 
-export async function searchTokens(query: string): Promise<TokenSearchResult[]> {
+export async function searchTokens(
+  query: string
+): Promise<TokenSearchResult[]> {
   if (!query.trim()) return [];
 
   const url = `${JUPITER_SEARCH_API}?query=${encodeURIComponent(query)}`;
@@ -126,8 +126,7 @@ export async function searchTokens(query: string): Promise<TokenSearchResult[]> 
       name: String(item.name ?? ""),
       decimals: Number(item.decimals ?? 0),
       logoURI:
-        typeof item.logoURI === "string" ||
-        typeof item.logoUri === "string"
+        typeof item.logoURI === "string" || typeof item.logoUri === "string"
           ? String(item.logoURI ?? item.logoUri)
           : undefined,
     }))

@@ -12,8 +12,6 @@ interface SwapSummaryProps {
   onSweep: () => void;
 }
 
-const FEE_BPS = 10; // 10 basis points = 0.1%
-
 export function SwapSummary({
   accounts,
   selectedMints,
@@ -22,7 +20,7 @@ export function SwapSummary({
   isSweeping,
   onSweep,
 }: SwapSummaryProps) {
-  const { totalUsd, feeUsd, noPriceCount } = useMemo(() => {
+  const { totalUsd, noPriceCount } = useMemo(() => {
     let total = 0;
     let noPriceCount = 0;
     for (const acc of accounts) {
@@ -34,11 +32,9 @@ export function SwapSummary({
       }
       total += acc.balance * price;
     }
-    const fee = total * (FEE_BPS / 10000);
-    return { totalUsd: total, feeUsd: fee, noPriceCount };
+    return { totalUsd: total, noPriceCount };
   }, [accounts, selectedMints, prices]);
 
-  const estimatedOut = totalUsd - feeUsd;
   const canSweep = selectedMints.size > 0 && outputToken !== null && !isSweeping;
 
   function formatUsd(v: number) {
@@ -62,15 +58,6 @@ export function SwapSummary({
             {totalUsd > 0 ? formatUsd(totalUsd) : "—"}
           </span>
         </div>
-
-        <div className="my-1 border-t border-[#1e1e3a]" />
-
-        <div className="flex justify-between text-sm">
-          <span className="text-slate-400">Protocol fee ({FEE_BPS} bps)</span>
-          <span className="text-rose-400">
-            {feeUsd > 0 ? `−${formatUsd(feeUsd)}` : "—"}
-          </span>
-        </div>
         <div className="flex justify-between text-sm">
           <span className="text-slate-400">Jupiter routing</span>
           <span className="text-slate-500">Auto</span>
@@ -81,8 +68,8 @@ export function SwapSummary({
         <div className="flex justify-between items-baseline">
           <span className="text-indigo-400 font-semibold text-sm">You receive ~</span>
           <span className="text-emerald-400 font-bold text-lg">
-            {outputToken && estimatedOut > 0
-              ? `${formatUsd(estimatedOut)} ${outputToken.symbol}`
+            {outputToken && totalUsd > 0
+              ? `${formatUsd(totalUsd)} ${outputToken.symbol}`
               : "—"}
           </span>
         </div>
@@ -115,7 +102,7 @@ export function SwapSummary({
           {isSweeping ? "Sweeping..." : "Sweep Dust ✨"}
         </button>
         <p className="text-center text-xs text-slate-600">
-          You&apos;ll sign 1 transaction &bull; Fees are estimated
+          You&apos;ll sign 1 transaction
         </p>
       </div>
     </div>
