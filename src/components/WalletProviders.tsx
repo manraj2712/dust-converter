@@ -4,9 +4,7 @@ import { useMemo } from "react";
 import { ConnectionProvider, WalletProvider } from "@solana/wallet-adapter-react";
 import { WalletModalProvider } from "@solana/wallet-adapter-react-ui";
 import {
-  PhantomWalletAdapter,
   SolflareWalletAdapter,
-  TorusWalletAdapter,
   LedgerWalletAdapter,
 } from "@solana/wallet-adapter-wallets";
 
@@ -17,11 +15,11 @@ export default function WalletProviders({
 }: {
   children: React.ReactNode;
 }) {
+  // Phantom and other Wallet Standard wallets are auto-detected — no need to list them explicitly.
+  // Only include adapters for wallets that don't support the Wallet Standard.
   const wallets = useMemo(
     () => [
-      new PhantomWalletAdapter(),
       new SolflareWalletAdapter(),
-      new TorusWalletAdapter(),
       new LedgerWalletAdapter(),
     ],
     []
