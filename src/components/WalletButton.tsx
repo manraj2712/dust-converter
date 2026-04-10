@@ -8,7 +8,8 @@ function truncateAddress(address: string): string {
 }
 
 export default function WalletButton() {
-  const { publicKey, disconnect, connecting, disconnecting } = useWallet();
+  const { publicKey, disconnect, connecting, disconnecting, wallet, connected } =
+    useWallet();
   const { setVisible } = useWalletModal();
 
   if (connecting) {
@@ -42,7 +43,58 @@ export default function WalletButton() {
 
   return (
     <button
-      onClick={() => setVisible(true)}
+      onClick={() => {
+        // #region agent log
+        fetch("http://127.0.0.1:7779/ingest/e3c17f68-10ed-4388-b431-83f4f7117603", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Debug-Session-Id": "b33827",
+          },
+          body: JSON.stringify({
+            sessionId: "b33827",
+            runId: "pre",
+            hypothesisId: "A",
+            location: "src/components/WalletButton.tsx:click_connect",
+            message: "Connect Wallet button clicked",
+            data: {
+              connected,
+              connecting,
+              disconnecting,
+              selectedWalletName: wallet?.adapter?.name ?? null,
+              hasWindow: typeof window !== "undefined",
+              hasSolanaProvider:
+                typeof window !== "undefined" &&
+                !!(window as unknown as { solana?: unknown }).solana,
+              userAgent:
+                typeof navigator !== "undefined" ? navigator.userAgent : null,
+            },
+            timestamp: Date.now(),
+          }),
+        }).catch(() => {});
+        // #endregion
+
+        setVisible(true);
+
+        // #region agent log
+        fetch("http://127.0.0.1:7779/ingest/e3c17f68-10ed-4388-b431-83f4f7117603", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Debug-Session-Id": "b33827",
+          },
+          body: JSON.stringify({
+            sessionId: "b33827",
+            runId: "pre",
+            hypothesisId: "B",
+            location: "src/components/WalletButton.tsx:click_connect",
+            message: "Wallet modal setVisible(true) invoked",
+            data: {},
+            timestamp: Date.now(),
+          }),
+        }).catch(() => {});
+        // #endregion
+      }}
       className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-500 active:bg-violet-700 transition-colors"
     >
       Connect Wallet
