@@ -1,5 +1,5 @@
-const JUPITER_ORDER_API = "https://api.jup.ag/swap/v1/order";
-const JUPITER_SEARCH_API = "https://datapi.jup.ag/v1/assets/search";
+const JUPITER_ORDER_API = "https://api.jup.ag/swap/v2/order";
+const JUPITER_SEARCH_API = "https://datapi.jup.ag/v2/assets/search";
 
 export interface JupiterOrderParams {
   inputMint: string;
@@ -22,20 +22,19 @@ export async function getJupiterOrder(
 ): Promise<JupiterOrderResult> {
   const { inputMint, outputMint, amount, userPublicKey } = params;
 
-  const response = await fetch(JUPITER_ORDER_API, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      inputMint,
-      outputMint,
-      amount,
-      taker: userPublicKey,
-      referralAccount: "3X6ykbdCFxKjHYGRmPCLCoBLgr7T6G74FZ5Y7H33DHcw",
-      referralFee: 10, // in bps
-    }),
-  });
+  const response = await fetch(
+    `${JUPITER_ORDER_API}?inputMint=${inputMint}&outputMint=${outputMint}&amount=${amount}&taker=${userPublicKey}`,
+    {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": process.env.JUPITER_API_KEY ?? "",
+      },
+    }
+  );
 
   if (!response.ok) {
+    console.dir({ response }, { depth: null });
     let detail = "";
     try {
       const errBody = await response.text();
@@ -43,6 +42,9 @@ export async function getJupiterOrder(
     } catch {
       // ignore parse errors
     }
+    console.error(
+      `Jupiter Order API returned ${response.status} ${response.statusText}${detail}`
+    );
     throw new Error(
       `Jupiter Order API returned ${response.status} ${response.statusText}${detail}`
     );
@@ -84,7 +86,11 @@ export async function searchTokens(
 
   let response: Response;
   try {
-    response = await fetch(url);
+    response = await fetch(url, {
+      headers: {
+        "x-api-key": process.env.JUPITER_API_KEY ?? "",
+      },
+    });
   } catch (err) {
     console.error("Jupiter token search network error:", err);
     return [];

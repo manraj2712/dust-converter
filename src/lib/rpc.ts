@@ -2,7 +2,7 @@
 
 import { Connection } from "@solana/web3.js";
 
-const FALLBACK_RPC = "https://api.mainnet-beta.solana.com";
+const FALLBACK_RPC = "https://solana-rpc.publicnode.com";
 
 function getRandomRpcEndpoint(): string {
   try {

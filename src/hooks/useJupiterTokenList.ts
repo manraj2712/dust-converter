@@ -3,23 +3,58 @@
 import { useState, useEffect } from "react";
 import { JupiterToken } from "@/types";
 
+/** Solana (dzap chain id for this token registry) */
+const DZAP_SOLANA_CHAIN_ID = 7565164;
+const DZAP_TOKENS_API = `https://api.dzap.io/v1/token/tokens?chainId=${DZAP_SOLANA_CHAIN_ID}`;
+
 // Module-level cache so the list is fetched only once per page load
 let cachedTokenMap: Map<string, JupiterToken> | null = null;
 let fetchPromise: Promise<Map<string, JupiterToken>> | null = null;
 
+interface DzapTokenEntry {
+  contract?: string;
+  chainId?: number;
+  decimals?: number;
+  name?: string;
+  symbol?: string;
+  logo?: string;
+  verified?: boolean;
+}
+
+function normalizeLogo(logo: string | undefined): string | undefined {
+  if (!logo) return undefined;
+  const t = logo.trim();
+  return t.length > 0 ? t : undefined;
+}
+
 async function fetchTokenList(): Promise<Map<string, JupiterToken>> {
   if (cachedTokenMap) return cachedTokenMap;
   if (!fetchPromise) {
-    fetchPromise = fetch("https://token.jup.ag/strict")
+    fetchPromise = fetch(DZAP_TOKENS_API)
       .then((res) => {
-        if (!res.ok) throw new Error(`Failed to fetch Jupiter token list: ${res.status}`);
-        return res.json() as Promise<JupiterToken[]>;
-      })
-      .then((tokens) => {
-        const map = new Map<string, JupiterToken>();
-        for (const token of tokens) {
-          map.set(token.address, token);
+        if (!res.ok) {
+          throw new Error(
+            `Failed to fetch dzap token list: ${res.status} (${res.url})`
+          );
         }
+        return res.json() as Promise<Record<string, DzapTokenEntry>>;
+      })
+      .then((data) => {
+        const map = new Map<string, JupiterToken>();
+
+        for (const [key, t] of Object.entries(data)) {
+          const mint = (t.contract ?? key).trim();
+          if (!mint || !t.symbol || !t.name) continue;
+
+          map.set(mint, {
+            address: mint,
+            symbol: t.symbol,
+            name: t.name,
+            decimals: t.decimals ?? 0,
+            logoURI: normalizeLogo(t.logo),
+          });
+        }
+
         cachedTokenMap = map;
         return map;
       })
@@ -45,7 +80,6 @@ export function useJupiterTokenList(): UseJupiterTokenListResult {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    // If already cached, nothing to do — state was initialised from cache above
     if (cachedTokenMap) return;
 
     let cancelled = false;

@@ -2,48 +2,16 @@
 
 import { useState, useEffect } from "react";
 
-interface JupiterPriceResponse {
-  data: Record<string, { price: number }>;
+const ORCA_PRICES_API = "https://pools-api.mainnet.orca.so/prices";
+
+interface OrcaPricesResponse {
+  data?: Record<string, string>;
 }
 
-function chunkArray<T>(arr: T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let i = 0; i < arr.length; i += size) {
-    chunks.push(arr.slice(i, i + size));
-  }
-  return chunks;
-}
-
-interface FetchPriceChunkResult {
-  prices: Record<string, number | null>;
-  error: string | null;
-}
-
-async function fetchPriceChunk(
-  mints: string[]
-): Promise<FetchPriceChunkResult> {
-  const ids = mints.join(",");
-  const prices: Record<string, number | null> = {};
-
-  try {
-    const res = await fetch(`https://price.jup.ag/v6/price?ids=${ids}`);
-    if (!res.ok) throw new Error(`Price fetch failed: ${res.status}`);
-    const json = (await res.json()) as JupiterPriceResponse;
-
-    for (const mint of mints) {
-      prices[mint] = json.data[mint]?.price ?? null;
-    }
-    return { prices, error: null };
-  } catch (err) {
-    // On any fetch failure, set all mints in this chunk to null
-    for (const mint of mints) {
-      prices[mint] = null;
-    }
-    return {
-      prices,
-      error: err instanceof Error ? err.message : String(err),
-    };
-  }
+function parsePrice(raw: string | undefined): number | null {
+  if (raw == null || raw === "") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
 }
 
 interface UseTokenPricesResult {
@@ -57,8 +25,6 @@ export function useTokenPrices(mints: string[]): UseTokenPricesResult {
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Use JSON.stringify(mints) as dependency to avoid infinite re-renders
-  // when the caller passes a new array reference with the same contents
   const mintsKey = JSON.stringify(mints);
 
   useEffect(() => {
@@ -73,25 +39,33 @@ export function useTokenPrices(mints: string[]): UseTokenPricesResult {
     setLoading(true);
     setError(null);
 
-    const chunks = chunkArray(mints, 100);
-
-    Promise.all(chunks.map(fetchPriceChunk))
-      .then((results) => {
-        if (cancelled) return;
-        const merged: Record<string, number | null> = {};
-        const errors: string[] = [];
-        for (const chunkResult of results) {
-          Object.assign(merged, chunkResult.prices);
-          if (chunkResult.error) errors.push(chunkResult.error);
+    fetch(ORCA_PRICES_API)
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`Orca price fetch failed: ${res.status}`);
         }
-        setPrices(merged);
-        setError(errors.length > 0 ? errors.join("; ") : null);
+        return res.json() as Promise<OrcaPricesResponse>;
+      })
+      .then((json) => {
+        if (cancelled) return;
+        const data = json.data ?? {};
+        const next: Record<string, number | null> = {};
+        for (const mint of mints) {
+          next[mint] = parsePrice(data[mint]);
+        }
+        setPrices(next);
+        setError(null);
         setLoading(false);
       })
-      .catch(() => {
-        // fetchPriceChunk never throws (errors are caught internally),
-        // but guard anyway.
-        if (!cancelled) setLoading(false);
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const next: Record<string, number | null> = {};
+        for (const mint of mints) {
+          next[mint] = null;
+        }
+        setPrices(next);
+        setError(err instanceof Error ? err.message : String(err));
+        setLoading(false);
       });
 
     return () => {

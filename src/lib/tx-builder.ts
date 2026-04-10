@@ -5,6 +5,7 @@ import {
   TransactionMessage,
   VersionedTransaction,
   AddressLookupTableAccount,
+  ComputeBudgetProgram,
 } from "@solana/web3.js";
 import { getJupiterOrder } from "@/lib/jupiter";
 
@@ -30,6 +31,15 @@ export interface BuildTxResult {
 interface SwapData {
   input: SwapInput;
   jupiterTx: VersionedTransaction;
+}
+
+/** Solana rejects identical instructions; each Jupiter route repeats the same compute-budget ixs. */
+function stripComputeBudgetInstructions(
+  instructions: TransactionInstruction[]
+): TransactionInstruction[] {
+  return instructions.filter(
+    (ix) => !ix.programId.equals(ComputeBudgetProgram.programId)
+  );
 }
 
 export async function buildCombinedTransaction(
@@ -91,15 +101,23 @@ export async function buildCombinedTransaction(
 
   const allAltAccounts = Array.from(altAccountMap.values());
 
-  // Step 3: Decompile each Jupiter tx and combine all instructions
-  const combinedInstructions: TransactionInstruction[] = [];
+  // Step 3: Decompile each Jupiter tx, drop per-route compute budget ixs (duplicates),
+  // then prepend one tx-wide compute budget for the merged swap.
+  const bodyInstructions: TransactionInstruction[] = [];
 
   for (const { jupiterTx } of successfulSwaps) {
     const decompiled = TransactionMessage.decompile(jupiterTx.message, {
       addressLookupTableAccounts: allAltAccounts,
     });
-    combinedInstructions.push(...decompiled.instructions);
+    bodyInstructions.push(
+      ...stripComputeBudgetInstructions(decompiled.instructions)
+    );
   }
+
+  const combinedInstructions: TransactionInstruction[] = [
+    ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }),
+    ...bodyInstructions,
+  ];
 
   // Step 4: Compile into a single VersionedTransaction
   const { blockhash } = await connection.getLatestBlockhash("confirmed");

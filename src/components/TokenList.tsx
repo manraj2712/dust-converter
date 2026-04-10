@@ -33,27 +33,27 @@ function TokenLogo({ logoURI, symbol }: { logoURI?: string; symbol: string }) {
     symbol.charCodeAt(0) % colors.length;
   const bg = colors[colorIndex];
 
-  if (logoURI) {
-    return (
-      <img
-        src={logoURI}
-        alt={symbol}
-        width={32}
-        height={32}
-        className="rounded-full object-cover w-8 h-8 shrink-0"
-        onError={(e) => {
-          (e.currentTarget as HTMLImageElement).style.display = "none";
-          (e.currentTarget.nextSibling as HTMLElement | null)?.classList.remove("hidden");
-        }}
-      />
-    );
-  }
-
   return (
-    <div
-      className={`${bg} w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0`}
-    >
-      {symbol.charAt(0).toUpperCase()}
+    <div className="relative h-8 w-8 shrink-0">
+      {/* Underlay: visible when there is no logo or the image fails to load */}
+      <div
+        className={`${bg} absolute inset-0 z-0 flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold text-white`}
+        aria-hidden={!!logoURI}
+      >
+        {symbol.charAt(0).toUpperCase()}
+      </div>
+      {logoURI ? (
+        <img
+          src={logoURI}
+          alt={symbol}
+          width={32}
+          height={32}
+          className="absolute inset-0 z-10 h-8 w-8 rounded-full object-cover"
+          onError={(e) => {
+            (e.currentTarget as HTMLImageElement).style.display = "none";
+          }}
+        />
+      ) : null}
     </div>
   );
 }

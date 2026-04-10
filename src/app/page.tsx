@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef, useMemo } from "react";
-import { useWallet, useConnection } from "@solana/wallet-adapter-react";
+import { useConnection } from "@solana/wallet-adapter-react";
+import { useUnifiedWallet } from "@jup-ag/wallet-adapter";
 import { VersionedTransaction } from "@solana/web3.js";
 import { useJupiterTokenList } from "@/hooks/useJupiterTokenList";
 import { useTokenAccounts } from "@/hooks/useTokenAccounts";
@@ -25,7 +26,7 @@ export default function Home() {
   const autoSelectedRef = useRef(false);
 
   // ── Wallet & Connection ────────────────────────────────────────────────────
-  const { publicKey, signTransaction } = useWallet();
+  const { publicKey, signTransaction } = useUnifiedWallet();
   const { connection } = useConnection();
   const isConnected = !!publicKey;
 

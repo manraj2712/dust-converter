@@ -1,13 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { Connection, PublicKey } from "@solana/web3.js";
-import { TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
+import { JupiterToken, TokenAccount } from "@/types";
+import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { useWallet } from "@solana/wallet-adapter-react";
-import { TokenAccount, JupiterToken } from "@/types";
-
-const RPC_ENDPOINT = "https://api.mainnet-beta.solana.com";
-const connection = new Connection(RPC_ENDPOINT, "confirmed");
+import { Connection } from "@solana/web3.js";
+import { useCallback, useEffect, useState } from "react";
 
 const TOKEN_PROGRAM_ID_STR = TOKEN_PROGRAM_ID.toBase58();
 const TOKEN_2022_PROGRAM_ID_STR = TOKEN_2022_PROGRAM_ID.toBase58();
@@ -29,10 +26,13 @@ interface UseTokenAccountsResult {
   refetch: () => void;
 }
 
+const connection = new Connection("https://solana-rpc.publicnode.com");
+
 export function useTokenAccounts(
   tokenMap: Map<string, JupiterToken> | null
 ): UseTokenAccountsResult {
   const { publicKey } = useWallet();
+
   const [accounts, setAccounts] = useState<TokenAccount[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,7 +92,6 @@ export function useTokenAccounts(
           // Skip zero-balance accounts
           if (rawAmount === 0n) continue;
 
-          // Only mints present in the Jupiter token list
           const tokenMeta = tokenMap.get(mint);
           if (!tokenMeta) continue;
 
@@ -124,8 +123,7 @@ export function useTokenAccounts(
     return () => {
       cancelled = true;
     };
-  // fetchTrigger is intentionally included so refetch() re-runs the effect
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // fetchTrigger is intentionally included so refetch() re-runs the effect
   }, [publicKey, tokenMap, fetchTrigger]);
 
   return { accounts, loading, error, refetch };
